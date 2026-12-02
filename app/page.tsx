@@ -363,28 +363,27 @@ export default function HomePage() {
     setMode("result");
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-    if (user) {
-      setDbStatus("Nəticə bazaya yazılır...");
-      const saved = await saveLessonResultToDB(
-        user.uid,
-        selectedLesson.id,
-        `[${selectedGradeObj.label}] ${selectedLesson.title}`,
-        selectedChapter.title,
-        totalScore
-      );
-      if (saved) {
-        setUserResults((prev) => ({
-          ...prev,
-          [selectedLesson.id]: saved,
-        }));
-        setDbStatus(
-          `Bazaya yadda saxlandı (Ən yüksək bal: ${saved.score}/100, Cəhd sayı: ${saved.attempts})`
-        );
-      } else {
-        setDbStatus("Bazaya yazılarkən xəta baş verdi.");
-      }
-    }
-  };
+   if (user) 
+  setDbStatus("Nəticə bazaya yazılır...");
+  const prevEntry = userResults[selectedLesson.id];
+  const nextAttempts = (prevEntry?.attempts ?? 0) + 1;
+  const bestScore = Math.max(prevEntry?.score ?? 0, totalScore);
+
+  await saveLessonResultToDb(user.uid, selectedLesson.id);
+
+  setUserResults((prev) => ({
+    ...prev,
+    [selectedLesson.id]: {
+      ...(prev[selectedLesson.id] ?? {}),
+      score: bestScore,
+      attempts: nextAttempts,
+    },
+  }));
+
+ setDbStatus(
+      `Bazaya yadda saxlandı (Ən yüksək bal: ${bestScore}/100, Cəhd sayı: ${nextAttempts})`
+    );
+  }
 
   const answeredCount = Object.keys(answers).length;
   const totalQuestions = selectedLesson?.questions.length || 0;
@@ -571,7 +570,7 @@ export default function HomePage() {
                           className={`text-[11px] font-mono px-2 py-0.5 rounded-full font-bold ${
                             isSelected
                               ? "bg-white/25 text-white"
-                              : res.passed
+                             res.score >= 30
                               ? "bg-blue-100 text-blue-800"
                               : "bg-amber-100 text-amber-800"
                           }`}
