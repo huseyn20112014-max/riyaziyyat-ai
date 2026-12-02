@@ -363,13 +363,17 @@ export default function HomePage() {
     setMode("result");
     window.scrollTo({ top: 0, behavior: "smooth" });
 
-   if (user) 
+ if (user) {
+  const uid = user.uid;
   setDbStatus("Nəticə bazaya yazılır...");
-  const prevEntry = userResults[selectedLesson.id];
+
+  const prevEntry = userResults[selectedLesson.id] as
+    | { score?: number; attempts?: number }
+    | undefined;
   const nextAttempts = (prevEntry?.attempts ?? 0) + 1;
   const bestScore = Math.max(prevEntry?.score ?? 0, totalScore);
 
-  await saveLessonResultToDb(user.uid, selectedLesson.id);
+  await saveLessonResultToDb(uid, selectedLesson.id);
 
   setUserResults((prev) => ({
     ...prev,
@@ -380,10 +384,10 @@ export default function HomePage() {
     },
   }));
 
- setDbStatus(
-      `Bazaya yadda saxlandı (Ən yüksək bal: ${bestScore}/100, Cəhd sayı: ${nextAttempts})`
-    );
-  }
+  setDbStatus(
+    `Bazaya yadda saxlandı (Ən yüksək bal: ${bestScore}/100, Cəhd sayı: ${nextAttempts})`
+  );
+}
 
   const answeredCount = Object.keys(answers).length;
   const totalQuestions = selectedLesson?.questions.length || 0;
