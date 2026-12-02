@@ -1,10 +1,11 @@
-import { initializeApp, getApps } from "firebase/app";
+"use client";
+
+import { initializeApp, getApps, getApp } from "firebase/app";
 import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
   signOut,
-  User,
 } from "firebase/auth";
 import {
   getFirestore,
@@ -26,102 +27,69 @@ const firebaseConfig = {
     process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
     "SİZİN_PROJECT_ID.appspot.com",
   messagingSenderId:
-    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ||
-    "SİZİN_SENDER_ID",
+    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "SİZİN_SENDER_ID",
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "SİZİN_APP_ID",
 };
 
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
-
+const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 export const auth = getAuth(app);
 export const db = getFirestore(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: "select_account" });
+
+const provider = new GoogleAuthProvider();
+export const loginWithGoogle = () => signInWithPopup(auth, provider);
+export const logoutUser = () => signOut(auth);
 
 export interface SavedLessonResult {
   lessonId: string;
-  lessonTitle: string;
-  chapterTitle: string;
+  grade?: string;
+  chapter?: string;
+  title?: string;
   score: number;
-  passed: boolean;
-  attempts: number;
+  total: number;
+  completed?: boolean;
   updatedAt?: unknown;
 }
 
-export const loginWithGoogle = async (): Promise<User | null> => {
-  try {
-    const result = await signInWithPopup(auth, googleProvider);
-    return result.user;
-  } catch (error) {
-    console.error("Google ilə daxil olma xətası:", error);
-    return null;
-  }
-};
-
-export const logoutUser = async (): Promise<void> => {
-  try {
-    await signOut(auth);
-  } catch (error) {
-    console.error("Çıxış xətası:", error);
-  }
-};
-
-// Dərs nəticəsini bazada saxlayır (əvvəlki bal yüksəkdirsə, ən yüksək balı qoruyur)
-export const saveLessonResultToDB = async (
+export async function saveLessonResultToDB(
   userId: string,
-  lessonId: string,
-  lessonTitle: string,
-  chapterTitle: string,
-  newScore: number
-): Promise<SavedLessonResult | null> => {
-  try {
-    const resultRef = doc(db, "users", userId, "results", lessonId);
-    const existingSnap = await getDoc(resultRef);
-
-    let bestScore = newScore;
-    let attempts = 1;
-
-    if (existingSnap.exists()) {
-      const prevData = existingSnap.data() as SavedLessonResult;
-      bestScore = Math.max(prevData.score || 0, newScore);
-      attempts = (prevData.attempts || 0) + 1;
-    }
-
-    const payload: SavedLessonResult = {
-      lessonId,
-      lessonTitle,
-      chapterTitle,
-      score: bestScore,
-      passed: bestScore >= 30,
-      attempts,
+  result: SavedLessonResult
+): Promise<void> {
+  if (!userId || !result.lessonId) return;
+  const resultRef = doc(db, "users", userId, "results", result.lessonId);
+  await setDoc(
+    resultRef,
+    {
+      ...result,
+      completed: true,
       updatedAt: serverTimestamp(),
-    };
+    },
+    { merge: true }
+  );
+}
 
-    await setDoc(resultRef, payload, { merge: true });
-    return payload;
-  } catch (error) {
-    console.error("Nəticəni bazaya yazmaq mümkün olmadı:", error);
-    return null;
-  }
-};
-
-// İstifadəçinin bütün dərs nəticələrini bazadan oxuyur
-export const fetchUserResultsFromDB = async (
+export async function fetchUserResultsFromDB(
   userId: string
-): Promise<{ [lessonId: string]: SavedLessonResult }> => {
-  try {
-    const resultsCol = collection(db, "users", userId, "results");
-    const snapshot = await getDocs(resultsCol);
-    const map: { [lessonId: string]: SavedLessonResult } = {};
+): Promise<Record<string, SavedLessonResult>> {
+  if (!userId) return {};
+  const resultsCol = collection(db, "users", userId, "results");
+  const snapshot = await getDocs(resultsCol);
+  const map: Record<string, SavedLessonResult> = {};
 
-    snapshot.forEach((docSnap) => {
-      const data = docSnap.data() as SavedLessonResult;
-      map[docSnap.id] = data;
-    });
+  snapshot.forEach((docSnap) => {
+    const data = docSnap.data() as SavedLessonResult;
+    const key = data.lessonId || docSnap.id;
+    map[key] = {
+      ...data,
+      lessonId: key,
+    };
+  });
 
-    return map;
-  } catch (error) {
-    console.error("Nəticələri bazadan oxumaq mümkün olmadı:", error);
-    return {};
-  }
-};
+  return map;
+}
+
+export async function getUserProfileDoc(userId: string) {
+  if (!userId) return null;
+  const userRef = doc(db, "users", userId);
+  const snap = await getDoc(userRef);
+  return snap.exists() ? snap.data() : null;
+}
