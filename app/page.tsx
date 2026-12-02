@@ -570,10 +570,10 @@ export default function HomePage() {
                           className={`text-[11px] font-mono px-2 py-0.5 rounded-full font-bold ${
                             isSelected
                               ? "bg-white/25 text-white"
-                             res.score >= 30
+                            : res.score >= 30
                               ? "bg-blue-100 text-blue-800"
                               : "bg-amber-100 text-amber-800"
-                          }`}
+                          }`
                         >
                           {res.score} bal
                         </span>
